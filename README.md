@@ -8,7 +8,24 @@
 
 **[完整中文教程](skills/blender-pov-film/references/REBUILD.md) · [九段分镜](skills/blender-pov-film/references/TREATMENT.md) · [Skill 指令](skills/blender-pov-film/SKILL.md) · [运行入口](skills/blender-pov-film/scripts/run.sh)**
 
-## v0.3 · 林间飞羽与大雪
+## v0.3.1 · 《林间飞羽》Cycles 重制
+
+![同时间的旧版主观、重制主观与重制侧视](docs/remaster.jpg)
+
+恢复原作的分层林景、物理天空、等立体角鱼眼和亚帧运动模糊。重做松鸦轮廓、覆羽和翼尖弯折；同一条飞行轨迹从两个机位重新渲染为线性 EXR，再做深度后期。**不复用原作视频或 EXR**。新版两路各 6 秒、1920×1080、30 fps、180 帧，无声；旧技术样例仍可运行。
+
+在独立目录运行过 `init` 和 `assets` 后：
+
+```bash
+caffeinate -i .venv/bin/python -u produce_jay.py Proof --scale 50 --range 0 43
+# 检查连续样片后，再渲染全片并做双机位对照：
+caffeinate -i .venv/bin/python -u produce_jay.py Remaster --batch 42
+.venv/bin/python jay_compare.py Remaster
+```
+
+[重制手册、同 EXR 后期对照与模型 A/B 方法](skills/blender-pov-film/references/REMASTER.md)。
+
+## v0.3 · 飞鸟技术样例与大雪
 
 松鸦飞行示例：从树枝蹬离，收足振翅、滑翔、制动伸爪、抓枝。用一条动作轨道拍成两段 6 秒短片：第一视角与检视足趾和翅膀的侧视镜头。两路都是 1280×720 / 24 fps。鸟和松鼠是不同角色及运镜，不是同一模型换皮。
 

@@ -37,7 +37,7 @@ class WorkCopyTests(unittest.TestCase):
 
     def test_guard_post_only(self):
         self.call(sys.executable,'audit.py','guard')
-        for name in ('post','weather','scene'):
+        for name in ('post','weather','bird_flight','jay_render','scene'):
             with (self.path/'src'/f'{name}.py').open('a') as out:
                 print('\n# changed for cache invalidation test',file=out)
             msg = self.call(sys.executable,'audit.py','guard',ok=name!='scene')
