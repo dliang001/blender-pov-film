@@ -2,9 +2,16 @@
 Linear EXR frames -> finished 8-bit pictures. In this order: temporal clean-up along the known camera path, sunlit dust in the hollow and in the
 forest air, focus of waking eyes, glare, eyelids, AgX tone curve, vignette, colour fringe, grain. Frames behind closed eyes are drawn without a render."""
 import weather
-import sys, os, numpy as np, cv2, OpenEXR, numba as nb, scipy.fft as fft
+import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); B = HERE + '/../build'
-scale=int(os.getenv('FILM_SCALE','100'))/100
+percent=int(os.getenv('FILM_SCALE','100'))
+# Numba bakes lens constants into compiled code; spawned workers record
+# __mp_main__ while checkshots/tests use the importable module `post`.
+# Use different caches for module identity and raster size.
+mod='worker' if __name__ in ('__main__','__mp_main__') else 'import'
+os.environ.setdefault('NUMBA_CACHE_DIR',os.path.abspath(B+f'/numba-v03-{percent}-{mod}'))
+import numpy as np, cv2, OpenEXR, numba as nb, scipy.fft as fft
+scale=percent/100
 W, H, FPS = int(1920*scale), int(1080*scale), 30; K = 2 * 21. / 36. * W; PXR = K / 2                              # equisolid lens: r = K sin(theta / 2); pixels per radian on the axis
 TR = dict(np.load(B + '/track.npz')); EYE, ROT, EV, LID = TR['eye'], TR['R'], TR['ev'][:, 1], TR['lid'][:, 1]
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -201,13 +208,16 @@ LIFT = lambda t: .3 * ss(9.9, 10.9, t) + .35 * ss(14.2, 15.4, t) - .25 * ss(18.0
 class Flurry:
     def __init__(self, cfg):
         self.cfg=cfg
-        g=np.random.default_rng(cfg.seed); n={'rain':38000,'wind':3400}.get(cfg.preset,15500)
+        g=np.random.default_rng(cfg.seed); n={'blizzard':35000,'rain':38000,'wind':3400}.get(cfg.preset,15500)
         # constant density inside a box covering both sides of the crossing
         self.p=g.uniform([-6.,-7.,0.],[15.,10.,13.],(n,3))
         self.v=g.uniform([-.35,.015,-.94],[-.12,.14,-.44],(n,3))
         self.ph=g.uniform(0.,6.28,n); self.freq=g.uniform(1.4,4.6,n)
         self.size=np.clip(g.lognormal(-5.65,.42,n),.0011,.0067)
         self.alb=g.uniform(.52,1.58,n)
+        if cfg.preset=='blizzard':
+            self.v[:,2]=g.uniform(-1.9,-.55,n)
+            self.size*=1.16
         if cfg.preset=='rain':
             self.v[:,2]=g.uniform(-9.,-5.,n)
             self.size*=.45
@@ -223,6 +233,9 @@ class Flurry:
         if tail:
             # Project the length of a falling drop even on the slow-motion beat.
             p += tail*self.v
+        if self.cfg.preset=='blizzard':
+            p[:,0]+=.38*np.sin(.9*t+.22*self.ph)
+            p[:,1]+=.35*np.sin(1.15*t+.27*self.ph)
         if self.cfg.preset=='wind':
             p[:,1]+=.42*np.sin(2.7*t)
             p[:,2]+=.26*np.sin(a+.4*np.sin(1.7*t))
@@ -264,7 +277,7 @@ PARTICLES={}
 
 def apply_weather(c,m,i,cfg):
     c=weather.atmosphere(c,m,CAM,ROT[i,1].T@SV,EV[i],cfg)
-    if cfg.preset in ('rain','wind','snow') and cfg.density:
+    if cfg.preset in ('rain','wind','snow','blizzard') and cfg.density:
         if cfg not in PARTICLES: PARTICLES[cfg]=Flurry(cfg)
         c=PARTICLES[cfg].add(c,m,i)
     return c

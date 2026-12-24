@@ -12,7 +12,7 @@ def guard():
     # Post-only revisions reuse the same linear frames.
     digest = hashlib.sha256()
     for path in sorted(Path('src').glob('*.py')) + [Path('assets.sh'), Path('requirements.txt')]:
-        if path.name not in ('post.py','weather.py'):
+        if path.name not in ('post.py','weather.py') and not path.name.startswith('bird_'):
             digest.update(str(path).encode() + b'\0' + path.read_bytes())
     digest.update(subprocess.check_output(['blender', '-v']).splitlines()[0])
     stamp = B / 'scene.sha256'

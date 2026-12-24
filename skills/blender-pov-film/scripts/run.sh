@@ -7,6 +7,17 @@ B="$PWD/build"
 bl(){ blender -b --factory-startup --python-exit-code 1 -P src/render.py -- "$B/exr" "$1" "$2" 1 0; }
 unset POV_COMPARE
 case ${1:-help} in
+  bird-look|bird|bird-qa)
+    [[ -x $PY ]] || { echo 'Run bash run.sh init first'; exit 1; }
+    mkdir -p "$B"
+    mkdir "$B/.busy" || { echo 'Build busy'; exit 1; }
+    trap 'rmdir "$B/.busy"' EXIT
+    case $1 in
+      bird-look) "$PY" bird_run.py look ;;
+      bird) "$PY" bird_run.py render ;;
+      bird-qa) "$PY" bird_run.py qa ;;
+    esac
+    ;;
   weather)
     [[ -x $PY ]] || { echo 'Run bash run.sh init first'; exit 1; }
     mkdir -p "$B"
@@ -57,5 +68,5 @@ case ${1:-help} in
     ;;
   status) "$PY" audit.py status ;;
   qa) "$PY" produce.py --qa ;;
-  *) echo 'Usage: bash run.sh {init|assets|weather|look|proof|compare|status|render|qa}'; exit 2 ;;
+  *) echo 'Usage: bash run.sh {init|assets|weather|look|proof|compare|status|render|qa|bird-look|bird|bird-qa}'; exit 2 ;;
 esac

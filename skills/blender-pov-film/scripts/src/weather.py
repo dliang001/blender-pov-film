@@ -18,7 +18,7 @@ class Weather:
     seed: int = 2207
 
     def __post_init__(self):
-        if self.preset not in ('snow','rain','fog','wind','dawn','dusk','clear'):
+        if self.preset not in ('snow','blizzard','rain','fog','wind','dawn','dusk','clear'):
             raise ValueError('Unknown weather preset')
         for name,lo,hi in [('fog',0,.25),('wind',-6,6),('density',0,4)]:
             v=getattr(self,name)
@@ -28,12 +28,13 @@ class Weather:
             raise ValueError('seed must be a uint32')
 
 PRESETS = {w.preset:w for w in (
-    Weather('snow'), Weather('rain',.024,1.6), Weather('fog',.076),
+    Weather('snow'), Weather('blizzard',.056,-2.4,1.65,3982), Weather('rain',.024,1.6), Weather('fog',.076),
     Weather('wind',.004,-3.5), Weather('dawn',.031), Weather('dusk',.017), Weather('clear'))}
 
 # Sun position and cast shadows in the EXR remain fixed. These are lighting looks.
 # RGB attenuation, fog irradiance, warm forward scattering.
 LOOKS = {
+    'blizzard': ((.78,.90,1.06),(.43,.50,.58),.18),
     'rain': ((.46,.67,.94),(.19,.27,.36),.08),
     'fog': ((.84,.94,1.06),(.44,.51,.53),.14),
     'dawn': ((1.19,.88,.64),(.61,.36,.21),1.45),
@@ -71,8 +72,8 @@ def main():
     if name=='show':
         if opts: p.error('show takes no overrides')
         print(json.dumps(asdict(load()),indent=2)); return
-    if name not in ('snow','rain','wind') and set(opts)-{'fog'}:
-        p.error('Only snow, rain and wind accept particle options')
+    if name not in ('snow','blizzard','rain','wind') and set(opts)-{'fog'}:
+        p.error('Only snow, blizzard, rain and wind accept particle options')
     try: w=replace(PRESETS[name],**opts)
     except ValueError as error: p.error(str(error))
     tmp=CONFIG.with_suffix('.json.partial')

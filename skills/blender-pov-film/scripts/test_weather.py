@@ -43,7 +43,7 @@ class FrameTests(unittest.TestCase):
         p = self.post
         rgb = np.zeros((p.H,p.W,3),np.float32)
         depth = np.full(rgb.shape[:2],10.,np.float32)
-        for name in ('snow','wind','rain'):
+        for name in ('snow','blizzard','wind','rain'):
             with self.subTest(preset=name):
                 cfg = w.PRESETS[name]
                 a = p.Flurry(cfg).add(rgb,depth,310)
@@ -51,6 +51,14 @@ class FrameTests(unittest.TestCase):
                 np.testing.assert_array_equal(a,p.Flurry(cfg).add(rgb,depth,310))
                 self.assertFalse(np.array_equal(a,p.Flurry(replace(cfg,seed=42)).add(rgb,depth,310)))
                 self.assertEqual(p.Flurry(cfg).add(rgb,depth*.0001,310).max(),0)
+
+    def test_heavy_snow(self):
+        p=self.post; rgb=np.zeros((p.H,p.W,3),np.float32)
+        depth=np.full(rgb.shape[:2],10.,np.float32)
+        particles=lambda key: p.Flurry(w.PRESETS[key]).add(rgb,depth,310)
+        light,heavy=particles('snow'),particles('blizzard')
+        self.assertGreater(heavy.sum(),2.*light.sum())
+        self.assertGreater((heavy.max(axis=-1)>.025).sum(),(light.max(axis=-1)>.025).sum())
 
     def test_real_frame(self):
         p = self.post

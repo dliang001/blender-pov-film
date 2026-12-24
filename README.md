@@ -8,11 +8,28 @@
 
 **[完整中文教程](skills/blender-pov-film/references/REBUILD.md) · [九段分镜](skills/blender-pov-film/references/TREATMENT.md) · [Skill 指令](skills/blender-pov-film/SKILL.md) · [运行入口](skills/blender-pov-film/scripts/run.sh)**
 
-## v0.2.0 · 同一次飞跃，六种天气与光色
+## v0.3 · 林间飞羽与大雪
+
+松鸦飞行示例：从树枝蹬离，收足振翅、滑翔、制动伸爪、抓枝。用一条动作轨道拍成两段 6 秒短片：第一视角与检视足趾和翅膀的侧视镜头。两路都是 1280×720 / 24 fps。鸟和松鼠是不同角色及运镜，不是同一模型换皮。
+
+![《林间飞羽》主观镜头与侧视](docs/bird.jpg)
+
+```bash
+# 已在独立工作目录执行 init 和 assets 后
+caffeinate -i bash run.sh bird-look
+caffeinate -i bash run.sh bird
+bash run.sh bird-qa
+```
+
+松鼠的 `bash run.sh weather blizzard` 新增大雪预设：更密的横风雪花和雾化远景，仍复用原 Cycles EXR，暂不模拟积雪覆盖。详见[飞鸟与大雪的中文操作手册](skills/blender-pov-film/references/BIRD.md)。
+
+![松鼠版：同一飞跃帧的初雪与大雪](docs/blizzard.jpg)
+
+## v0.2 · 同一次飞跃，六种天气与光色
 
 ![第 310 帧：初雪、阵雨、林雾、风起、晨曦、黄昏](docs/weather.jpg)
 
-同一套 Cycles 画面和深度，分别合成雪、雨、雾、风中碎屑、晨曦和黄昏。可切到 `clear` 关闭新增效果。这里的风不是树木动力学，晨昏不是重新计算太阳和投影。下一步是让飞鸟有独立的飞行动作与着枝接触，详见 [到 v1.0 的路线图和验收标准](skills/blender-pov-film/references/ROADMAP.md)。
+同一套 Cycles 画面和深度，分别合成雪、雨、雾、风中碎屑、晨曦和黄昏。可切到 `clear` 关闭新增效果。这里的风不是树木动力学，晨昏不是重新计算太阳和投影。后续版本详见 [到 v1.0 的路线图和验收标准](skills/blender-pov-film/references/ROADMAP.md)。
 
 ## 先看结果，再决定是否跑全片
 
