@@ -8,6 +8,12 @@
 
 **[完整中文教程](skills/blender-pov-film/references/REBUILD.md) · [九段分镜](skills/blender-pov-film/references/TREATMENT.md) · [Skill 指令](skills/blender-pov-film/SKILL.md) · [运行入口](skills/blender-pov-film/scripts/run.sh)**
 
+## v0.2.0 · 同一次飞跃，六种天气与光色
+
+![第 310 帧：初雪、阵雨、林雾、风起、晨曦、黄昏](docs/weather.jpg)
+
+同一套 Cycles 画面和深度，分别合成雪、雨、雾、风中碎屑、晨曦和黄昏。可切到 `clear` 关闭新增效果。这里的风不是树木动力学，晨昏不是重新计算太阳和投影。下一步是让飞鸟有独立的飞行动作与着枝接触，详见 [到 v1.0 的路线图和验收标准](skills/blender-pov-film/references/ROADMAP.md)。
+
 ## 先看结果，再决定是否跑全片
 
 - 已验证环境：Apple Silicon Mac、Blender 5.2.1、Metal、uv 管理的 Python 3.12、FFmpeg / FFprobe。脚本包含 macOS 专用命令，未适配 CUDA、Windows 或纯 CPU。
@@ -32,9 +38,12 @@ mkdir "$WORK" && cp -R "$S/scripts/src" "$S/scripts/"*.py "$S/scripts/"*.sh "$S/
 ```bash
 bash run.sh init                # 只检查设备及安装隔离依赖
 caffeinate -i bash run.sh assets # 生成纹理、网格、动作、光照贴图
+bash run.sh weather rain         # 可选；不选择时默认初雪，换回用 weather snow
 caffeinate -i bash run.sh look   # 六张实际样帧 → build/look.jpg
 caffeinate -i bash run.sh proof  # 2.7 秒连续片头 → build/proof.mp4
 ```
+
+想比较六种预设，在 `assets` 成功后运行 `caffeinate -i bash run.sh compare`。这会补齐飞跃段需要的 EXR，输出 `build/weather.jpg` 和 `build/weather.mp4`（3 秒、90 帧），不改变主片选择。具体参数与测试见[天气操作说明](skills/blender-pov-film/references/REBUILD.md#weather)。
 
 检查样帧和片头之后再启动长任务。**渲染或重做会替换工作目录的输出，已有满意版本先另存。**
 

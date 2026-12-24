@@ -5,7 +5,16 @@ cd "$(dirname "$0")"
 export FILM_SCALE=100 CYCLES_METAL_GROW_PERCENT=0 LOT=50 PY="$PWD/.venv/bin/python"
 B="$PWD/build"
 bl(){ blender -b --factory-startup --python-exit-code 1 -P src/render.py -- "$B/exr" "$1" "$2" 1 0; }
+unset POV_COMPARE
 case ${1:-help} in
+  weather)
+    [[ -x $PY ]] || { echo 'Run bash run.sh init first'; exit 1; }
+    mkdir -p "$B"
+    mkdir "$B/.busy" || { echo 'Build busy'; exit 1; }
+    trap 'rmdir "$B/.busy"' EXIT
+    shift
+    "$PY" src/weather.py "$@"
+    ;;
   init)
     for bin in uv blender ffmpeg ffprobe caffeinate; do command -v "$bin"; done
     [[ $(uname -sm) == 'Darwin arm64' ]] || { echo 'This example requires Apple Silicon macOS.'; exit 1; }
@@ -15,7 +24,7 @@ case ${1:-help} in
     uv pip install --python "$PY" -r requirements.txt
     "$PY" -c 'import numpy,scipy,skimage,cv2,numba,OpenEXR;print("Python deps OK")'
     ;;
-  assets|look|proof|render)
+  assets|look|proof|render|compare)
     [[ -x $PY ]] || { echo 'Run bash run.sh init first'; exit 1; }
     mkdir -p "$B"
     mkdir "$B/.busy" || { echo 'Build busy. Check active workers before removing a stale build/.busy'; exit 1; }
@@ -27,6 +36,11 @@ case ${1:-help} in
     else
       "$PY" audit.py status
       case $1 in
+        compare)
+          bl 279 326; bl 327 374
+          "$PY" audit.py compare
+          "$PY" compare.py
+          ;;
         look) bl 165,310,600,60,690,843 899; "$PY" checkshots.py ;;
         proof)
           # Split into two explicit ranges below the 50-frame batch limit.
@@ -43,5 +57,5 @@ case ${1:-help} in
     ;;
   status) "$PY" audit.py status ;;
   qa) "$PY" produce.py --qa ;;
-  *) echo 'Usage: bash run.sh {init|assets|look|proof|status|render|qa}'; exit 2 ;;
+  *) echo 'Usage: bash run.sh {init|assets|weather|look|proof|compare|status|render|qa}'; exit 2 ;;
 esac

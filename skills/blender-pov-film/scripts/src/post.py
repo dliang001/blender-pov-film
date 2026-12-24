@@ -1,6 +1,7 @@
 """python post.py EXRDIR OUTDIR [first last step] [procs]
 Linear EXR frames -> finished 8-bit pictures. In this order: temporal clean-up along the known camera path, sunlit dust in the hollow and in the
 forest air, focus of waking eyes, glare, eyelids, AgX tone curve, vignette, colour fringe, grain. Frames behind closed eyes are drawn without a render."""
+import weather
 import sys, os, numpy as np, cv2, OpenEXR, numba as nb, scipy.fft as fft
 HERE = os.path.dirname(os.path.abspath(__file__)); B = HERE + '/../build'
 scale=int(os.getenv('FILM_SCALE','100'))/100
@@ -23,6 +24,9 @@ def load(d, i):
                 n = part.name()
                 if 'Combined' in n: q['c'] = np.nan_to_num(np.asarray(next(iter(part.channels.values())).pixels, np.float32)[..., :3], posinf=1200).clip(0, 4000)
                 elif 'Mist' in n: q['m'] = np.asarray(next(iter(part.channels.values())).pixels, np.float32) * 250.
+            if os.getenv('POV_COMPARE')=='1':
+                q['c']=cv2.resize(q['c'],(W,H),interpolation=cv2.INTER_AREA)
+                q['m']=cv2.resize(q['m'],(W,H),interpolation=cv2.INTER_NEAREST)
             q = (q['c'], q['m'])
         STORE[i] = q
         for k in [k for k in STORE if abs(k - i) > 4]: del STORE[k]
@@ -195,18 +199,33 @@ LIFT = lambda t: .3 * ss(9.9, 10.9, t) + .35 * ss(14.2, 15.4, t) - .25 * ss(18.0
 # Project with the same fisheye and shutter as the eye. The exr mist pass
 # clips the falls against claws, bark, and the silhouette of the opening.
 class Flurry:
-    def __init__(self):
-        g=np.random.default_rng(2207); n=15500
+    def __init__(self, cfg):
+        self.cfg=cfg
+        g=np.random.default_rng(cfg.seed); n={'rain':38000,'wind':3400}.get(cfg.preset,15500)
         # constant density inside a box covering both sides of the crossing
         self.p=g.uniform([-6.,-7.,0.],[15.,10.,13.],(n,3))
         self.v=g.uniform([-.35,.015,-.94],[-.12,.14,-.44],(n,3))
         self.ph=g.uniform(0.,6.28,n); self.freq=g.uniform(1.4,4.6,n)
         self.size=np.clip(g.lognormal(-5.65,.42,n),.0011,.0067)
         self.alb=g.uniform(.52,1.58,n)
-    def coordinates(self,i,j):
+        if cfg.preset=='rain':
+            self.v[:,2]=g.uniform(-9.,-5.,n)
+            self.size*=.45
+            self.alb*=6.5
+        if cfg.preset=='wind':
+            self.v[:,2]=g.uniform(-.36,-.08,n)
+            self.size*=3.8
+        self.v[:,1]+=cfg.wind
+    def coordinates(self,i,j,tail=0.):
         t=TR['tau'][i,j]; a=self.ph+t*self.freq
         p=self.p+self.v*t; p[:,0]+=.17*np.cos(a*.65)+.30*np.sin(t*1.4)
         p[:,1]+=.14*np.sin(a); p[:,2]+=.035*np.sin(a*1.8)
+        if tail:
+            # Project the length of a falling drop even on the slow-motion beat.
+            p += tail*self.v
+        if self.cfg.preset=='wind':
+            p[:,1]+=.42*np.sin(2.7*t)
+            p[:,2]+=.26*np.sin(a+.4*np.sin(1.7*t))
         p=(p+[6.,7.,0])%[21.,17.,13.]-[6.,7.,0.]
         c=(p-EYE[i,j])@ROT[i,j]; d=np.linalg.norm(c,axis=1)+1e-7
         q=K*np.sqrt(np.maximum(0,(1+c[:,2]/d)*.5))/(np.hypot(c[:,0],c[:,1])+1e-8)
@@ -218,27 +237,57 @@ class Flurry:
         idx=np.where(ok)[0]; z=d[idx]; diam=PXR*self.size[idx]/z
         coc=.021*PXR/TR['fst'][i,1]*np.abs(1/z-1/TR['foc'][i,1]); rad=np.hypot(diam,coc)
         inten=(.75+.25*np.cos(self.ph[idx]+t*self.freq[idx]*1.8))*self.alb[idx]*np.pi*diam**2*ss(8.5,4.,z)*ss(.21,.42,z)
-        inten*=min(2.3,2.**EV[i])*(2.25+1.1*ss(8,10,i/FPS))
+        inten*=self.cfg.density*min(2.3,2.**EV[i])*(2.25+1.1*ss(8,10,i/FPS))
         # Mist occlusion, depth-dependent bokeh, and subframes for each streak
         x0,y0,*_=self.coordinates(i,0); x2,y2,*_=self.coordinates(i,2)
+        # Reject particles crossing a box seam during exposure.
+        inten[np.hypot(x2[idx]-x0[idx],y2[idx]-y0[idx])>W*.28]=0
         u=np.linspace(-.82,.82,5)[:,None]; X=x[idx]+u*(x2[idx]-x0[idx])/2; Y=y[idx]+u*(y2[idx]-y0[idx])/2
         out=np.zeros_like(c); C=np.array([.78,.90,1.0],np.float32)
+        if self.cfg.preset=='rain':
+            tx,ty,*_=self.coordinates(i,1,.0026)
+            X=X+u*np.clip(tx[idx]-x[idx],-18.,18.)
+            Y=Y+u*np.clip(ty[idx]-y[idx],-18.,18.)
+            rad=np.hypot(.56*diam,coc)
+        if self.cfg.preset=='wind':
+            C=np.array([1.,.39,.038],np.float32)
+            phase=self.ph[idx]+t*self.freq[idx]*2.2
+            inten*=.62*(.24+.76*np.abs(np.sin(phase)))
+            # Elongated tumbling chaff; orientation tied to particle time.
+            X=X+u*diam*1.28*np.cos(phase)
+            Y=Y+u*diam*1.28*np.sin(phase)
+            rad=np.hypot(.44*diam,coc)
         grains(out,m,X,Y,*[np.tile(v,(5,1)) for v in (z,rad,inten)],C)
         return c+out/(1+out.max(-1,keepdims=True)/1.45)
-FLAKES=Flurry()
+CONFIG=weather.load()
+PARTICLES={}
+
+def apply_weather(c,m,i,cfg):
+    c=weather.atmosphere(c,m,CAM,ROT[i,1].T@SV,EV[i],cfg)
+    if cfg.preset in ('rain','wind','snow') and cfg.density:
+        if cfg not in PARTICLES: PARTICLES[cfg]=Flurry(cfg)
+        c=PARTICLES[cfg].add(c,m,i)
+    return c
+
 
 DUST = None
-def finish(d, i, parts=('tf', 'beam', 'dust', 'glare')):
-    global DUST; k = float(LID[i]); t = i / FPS
+def prepare(d, i, parts=('tf', 'beam', 'dust', 'glare')):
+    """Shared linear frame and depth for all looks of an open eye."""
+    global DUST
+    if 'tf' in parts: c, m, info = temporal(d, i)
+    else: (c, m), info = load(d, i), 0
+    if 'beam' in parts:
+        b = beam(i, m)
+        if b is not None: c = c + b
+    if 'dust' in parts: DUST = DUST or Dust(); c = DUST.add(c.astype(np.float32), m, i,k_out=.12,moments=5)
+    return c, m, info
+
+def finish(d, i, parts=('tf', 'beam', 'dust', 'glare'), cfg=CONFIG, prepared=None):
+    k = float(LID[i]); t = i / FPS
     if k >= .999: x = np.zeros((H, W, 3), np.float32); c = lids(x, 1., (.3 if IN[i] else 1.) * (t < 29)); info = 0
     else:
-        if 'tf' in parts: c, m, info = temporal(d, i)
-        else: (c, m), info = load(d, i), 0
-        if 'beam' in parts:
-            b = beam(i, m)
-            if b is not None: c = c + b
-        if 'dust' in parts: DUST = DUST or Dust(); c = DUST.add(c.astype(np.float32), m, i,k_out=.12,moments=5)
-        c = disc(FLAKES.add(c.astype(np.float32),m,i), WAKE(t)*scale)
+        c, m, info = prepare(d, i, parts) if prepared is None else prepared
+        c = disc(apply_weather(c.astype(np.float32),m,i,cfg), WAKE(t)*scale)
         if 'glare' in parts: c = glare(c)
         c = lids(c, k, .3 if IN[i] else 1.)
     x = agx(np.ascontiguousarray(fringe((c * VIG).astype(np.float32))), LUT, LO, HI, np.float32(2 ** (.40 + LIFT(t)))); x = grade(x); g = np.random.default_rng(i); n = GR[i % 6][::g.choice([1, -1]), ::g.choice([1, -1])]; n = np.roll(n, (int(g.integers(H)), int(g.integers(W))), (0, 1)); l = x.mean(-1, keepdims=True); x = x + n * (.0035 + .0125 * np.sqrt(np.clip(l, 0, 1)) * (1 - .75 * np.clip(l, 0, 1))) * (1 if k < .999 else .4); x = x * float(1 - ss(29.72, 29.86, t)); return (np.clip(x, 0, 1) * 255 + .5).astype(np.uint8), info

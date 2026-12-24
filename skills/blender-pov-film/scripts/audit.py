@@ -12,7 +12,7 @@ def guard():
     # Post-only revisions reuse the same linear frames.
     digest = hashlib.sha256()
     for path in sorted(Path('src').glob('*.py')) + [Path('assets.sh'), Path('requirements.txt')]:
-        if path.name != 'post.py':
+        if path.name not in ('post.py','weather.py'):
             digest.update(str(path).encode() + b'\0' + path.read_bytes())
     digest.update(subprocess.check_output(['blender', '-v']).splitlines()[0])
     stamp = B / 'scene.sha256'
@@ -41,7 +41,7 @@ def status(mode):
         i = int(p.stem[1:])
         if p.stat().st_size <= 1000:
             raise SystemExit(f'Suspicious EXR: {p}; move aside before resume')
-        if mode in ('exr','proof') and (mode=='exr' or i<=83):
+        if mode=='exr' or (mode=='proof' and i<=83) or (mode=='compare' and 279<=i<=374):
             import OpenEXR
             parts = {q.name().split('.')[-1]:next(iter(q.channels.values())).pixels for q in OpenEXR.File(str(p)).parts}
             if not all(k in parts and parts[k].shape[:2]==(1080,1920) and np.isfinite(parts[k]).all() for k in ('Combined','Mist')):
@@ -49,6 +49,8 @@ def status(mode):
         done.add(i)
     missing = need - done
     print(f'EXR {len(done & need)}/{len(need)}; lid closures {900-len(need)}; first missing {sorted(missing)[:6]}; PNG {len(list((B/"frames").glob("p????.png")))}/900')
+    if mode == 'compare' and missing.intersection(range(279,375)):
+        raise SystemExit('Continuous leap still needs more EXRs')
     if mode == 'proof' and missing.intersection(range(84)):
         raise SystemExit('Contiguous proof still needs more EXRs')
 
@@ -65,5 +67,5 @@ if __name__ == '__main__':
     mode=sys.argv[1]
     if mode=='guard': guard()
     elif mode=='clip': clip()
-    elif mode in ('status','proof','exr'): status(mode)
-    else: raise SystemExit('Expected guard, status, proof, exr or clip')
+    elif mode in ('status','proof','exr','compare'): status(mode)
+    else: raise SystemExit('Expected guard, status, proof, compare, exr or clip')
